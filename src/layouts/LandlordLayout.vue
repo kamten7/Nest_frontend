@@ -1,6 +1,6 @@
 <template>
   <div class="landlord-layout">
-    <!-- 顶部导航栏 -->
+
     <header class="nav-bar">
       <div class="nav-brand">🏠 Nest 安居</div>
 
@@ -27,6 +27,9 @@
         <router-link to="/landlord/rent" class="nav-link" active-class="active">
           📋 租房订单
         </router-link>
+        <router-link v-if="isPlatformAdmin" to="/landlord/knowledge" class="nav-link" active-class="active">
+          📚 知识库
+        </router-link>
       </nav>
 
       <div class="nav-right">
@@ -37,12 +40,10 @@
       </div>
     </header>
 
-    <!-- 子页面 -->
     <main class="nav-main">
       <router-view />
     </main>
 
-    <!-- 右上角通知弹窗 -->
     <NotificationHost />
   </div>
 </template>
@@ -51,6 +52,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAdminUnread } from '@/api/chat'
+import { adminLogout } from '@/api/auth'
 import { wsBaseUrl } from '@/api/request'
 import { decodeJwt } from '@/utils/jwt'
 import { useNotificationStore } from '@/stores/notification'
@@ -62,29 +64,26 @@ const notificationStore = useNotificationStore()
 
 const landlordName = ref('房东')
 const unreadCount = ref(0)
+const isPlatformAdmin = ref(false)
 
-/** 从后端拉真实总未读数（登录/重连/收到新消息/离开聊天页时校准） */
 async function refreshUnread() {
   try {
     const res: any = await getAdminUnread()
     unreadCount.value = Number(res.data || 0)
   } catch {
-    // 拦截器已提示，保持原值
+
   }
 }
 
-// ==================== WebSocket 通知 ====================
 let ws: WebSocket | null = null
 let reconnectTimer: number | null = null
 let reconnectAttempts = 0
 const MAX_RECONNECT = 5
 
-/** 连接 WebSocket —— 监听租客的消息/预约推送 */
 function connectWebSocket(landlordId: number) {
-  // 先断开旧连接（重连场景）
+
   if (ws) ws.close()
 
-  // 关键：后端握手鉴权强制校验 token，URL 必须带 ?token=，否则连接被拒、收不到推送
   const token = localStorage.getItem('adminToken') || ''
   const url = `${wsBaseUrl}/ws/chat/landlord/${landlordId}?token=${token}`
   ws = new WebSocket(url)
@@ -98,7 +97,7 @@ function connectWebSocket(landlordId: number) {
   ws.onmessage = (event) => {
     try {
       const data = JSON.parse(event.data)
-      // 只处理聊天/预约类通知
+
       if (data.type !== 'chat' && data.type !== 'appointment') return
 
       const title = data.title || (data.type === 'appointment' ? '有新的预约看房请求' : '租客来消息了')
@@ -106,10 +105,9 @@ function connectWebSocket(landlordId: number) {
       const inChat = route.path.startsWith('/landlord/chat')
       const inCreate = route.path.startsWith('/landlord/house/create')
 
-      // 聊天页内不弹“来消息”弹窗（会话内已实时显示）；发布页统一静默
       const silent = inCreate || (data.type === 'chat' && inChat)
       if (!silent) {
-        // 右上角弹窗；chat 深链到对应会话，appointment 去预约管理
+
         const isChat = data.type === 'chat'
         notificationStore.push({
           title,
@@ -128,7 +126,7 @@ function connectWebSocket(landlordId: number) {
           },
         })
       }
-      // 消息角标以服务端为准（不在聊天页时校准）；预约通知不计入聊天红点
+
       if (data.type === 'chat' && !inChat) {
         refreshUnread()
       }
@@ -139,7 +137,7 @@ function connectWebSocket(landlordId: number) {
 
   ws.onclose = () => {
     console.log('WebSocket 已断开')
-    // 简单断线重连
+
     if (reconnectAttempts < MAX_RECONNECT) {
       reconnectAttempts++
       reconnectTimer = window.setTimeout(() => {
@@ -155,8 +153,6 @@ function connectWebSocket(landlordId: number) {
   }
 }
 
-// ==================== 未读清零 ====================
-// 进入聊天页 → 清零导航红点；离开聊天页 → 重新校准真实未读
 watch(
   () => route.path,
   (path, oldPath) => {
@@ -168,12 +164,12 @@ watch(
   }
 )
 
-// ==================== 生命周期 ====================
 onMounted(() => {
   const token = localStorage.getItem('adminToken')
   const payload = token ? decodeJwt(token) : null
+  isPlatformAdmin.value = payload?.role === 'PLATFORM_ADMIN'
   if (payload?.userId) {
-    // 从 JWT 里拿名字（若存在），否则显示 id
+
     landlordName.value = '房东' + (payload.userId ?? '')
     connectWebSocket(payload.userId)
     refreshUnread()
@@ -185,9 +181,13 @@ onBeforeUnmount(() => {
   if (ws) ws.close()
 })
 
-// ==================== 退出登录 ====================
-function handleLogout() {
+async function handleLogout() {
   if (ws) ws.close()
+  try {
+    await adminLogout()
+  } catch {
+
+  }
   localStorage.removeItem('adminToken')
   router.push('/landlord/login')
 }

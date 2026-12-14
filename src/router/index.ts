@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { decodeJwt } from '@/utils/jwt'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -14,7 +15,7 @@ const router = createRouter({
       meta: { title: '房东登录' },
     },
     {
-      // 房东管理端统一布局：导航栏 + 子页面
+
       path: '/landlord',
       component: () => import('@/layouts/LandlordLayout.vue'),
       children: [
@@ -84,6 +85,12 @@ const router = createRouter({
           component: () => import('@/views/landlord/RentDetailPage.vue'),
           meta: { title: '订单详情' },
         },
+        {
+          path: 'knowledge',
+          name: 'Knowledge',
+          component: () => import('@/views/landlord/KnowledgePage.vue'),
+          meta: { title: '知识库', requiresAdmin: true },
+        },
       ],
     },
     {
@@ -93,7 +100,6 @@ const router = createRouter({
   ],
 })
 
-// 路由守卫 —— 未登录跳转登录页
 router.beforeEach((to, _from, next) => {
   document.title = (to.meta.title as string) || 'Nest 安居'
   if (to.path === '/landlord/login') {
@@ -103,9 +109,13 @@ router.beforeEach((to, _from, next) => {
   const token = localStorage.getItem('adminToken')
   if (!token) {
     next('/landlord/login')
-  } else {
-    next()
+    return
   }
+  if (to.meta.requiresAdmin && decodeJwt(token)?.role !== 'PLATFORM_ADMIN') {
+    next('/landlord/map')
+    return
+  }
+  next()
 })
 
 export default router

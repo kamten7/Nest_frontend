@@ -1,6 +1,6 @@
 <template>
   <div class="profile-page">
-    <!-- 房东信息卡 -->
+
     <div class="profile-card">
       <div class="avatar">{{ (info.name || '🏠').charAt(0) }}</div>
       <div class="info">
@@ -9,7 +9,6 @@
       </div>
     </div>
 
-    <!-- 数据统计 -->
     <div class="stat-cards">
       <div class="stat-card">
         <div class="stat-value">{{ stats.houseCount }}</div>
@@ -21,7 +20,6 @@
       </div>
     </div>
 
-    <!-- 详细信息 -->
     <div class="detail-card">
       <div class="detail-title">账户信息</div>
       <div class="detail-row">
@@ -56,6 +54,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getLandlordMe, getMyHouses, type LandlordInfo } from '@/api/house'
 import { listAppointments } from '@/api/appointment'
+import { adminLogout } from '@/api/auth'
 
 const router = useRouter()
 const info = ref<LandlordInfo>({ id: 0, name: '', phone: '', avatar: null, idNumber: null, status: 1 })
@@ -66,20 +65,20 @@ onMounted(async () => {
     const res: any = await getLandlordMe()
     info.value = res.data || info.value
   } catch {
-    // 拦截器已提示
+
   }
-  // 统计：我的房源数 + 待确认预约数
+
   try {
     const houses: any = await getMyHouses(1, 1)
     stats.value.houseCount = houses.data?.total || 0
   } catch {
-    /* 忽略 */
+
   }
   try {
     const appts: any = await listAppointments(1, 1, 1)
     stats.value.pendingAppointments = appts.data?.total || 0
   } catch {
-    /* 忽略 */
+
   }
 })
 
@@ -89,9 +88,11 @@ function maskIdNumber(id: string) {
 }
 
 function logout() {
-  localStorage.removeItem('adminToken')
-  ElMessage.success('已退出登录')
-  router.push('/landlord/login')
+  adminLogout().catch(() => {}).finally(() => {
+    localStorage.removeItem('adminToken')
+    ElMessage.success('已退出登录')
+    router.push('/landlord/login')
+  })
 }
 </script>
 

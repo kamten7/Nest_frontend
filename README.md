@@ -12,6 +12,7 @@
   <img src="https://img.shields.io/badge/Pinia-4-FFD859?logo=pinia&logoColor=black" alt="Pinia">
   <img src="https://img.shields.io/badge/Leaflet-1.9-199900?logo=leaflet&logoColor=white" alt="Leaflet">
   <img src="https://img.shields.io/badge/Axios-1.19-5A29E4?logo=axios&logoColor=white" alt="Axios">
+  <img src="https://github.com/kamten7/Nest_frontend/actions/workflows/frontend-ci.yml/badge.svg" alt="Frontend CI">
   <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License">
 </p>
 
@@ -81,6 +82,7 @@
 | 我的钱包 | `WalletPage.vue` | 可提现余额 / 在租锁定押金 / 收支流水 / 提现 |
 | 消息 | `ChatPage.vue` | 与租客一对一会话，长连接实时收发 |
 | 个人中心 | `LandlordProfilePage.vue` | 房东资料与账号信息 |
+| 知识库 | `KnowledgePage.vue` | **Agentic RAG**：上传 Markdown/TXT、重建索引、删除文档、检索测试（分数/片段） |
 
 **公共能力**：`LandlordLayout.vue` 提供统一导航布局，并在挂载后建立 Netty WebSocket 连接，接收租客的消息与新预约推送；`NotificationHost.vue` 配合 `stores/notification.ts` 做全局通知弹窗。
 
@@ -107,6 +109,7 @@
 ├── rent/detail/:id            订单详情
 ├── wallet                     我的钱包
 ├── chat                       消息
+├── knowledge                  知识库（RAG）
 └── profile                    个人中心
 
 /:pathMatch(.*)*               → 兜底重定向到 /landlord/map
@@ -131,7 +134,8 @@
 │   │   ├── appointment.ts       #   预约的查询 / 确认 / 完成 / 取消
 │   │   ├── rent.ts              #   租房订单列表 / 详情 / 退租结算
 │   │   ├── wallet.ts            #   钱包余额 / 流水 / 提现 / 幂等键
-│   │   └── chat.ts              #   会话 / 历史消息 / 未读数
+│   │   ├── chat.ts              #   会话 / 历史消息 / 未读数
+│   │   └── knowledge.ts         #   知识库文档 / 上传 / 重建索引 / 检索
 │   ├── assets/                  # 静态资源
 │   ├── components/
 │   │   └── NotificationHost.vue #   全局通知弹窗宿主
@@ -212,19 +216,21 @@ npm run preview    # 本地预览构建产物
 
 ### 后端地址的派生规则（重要）
 
-`src/api/request.ts` **不写死后端地址**，而是按「当前打开页面的主机名」派生：
+`src/api/request.ts` **不写死后端地址**，支持两种部署形态：
 
 ```ts
-const backendHost = env.VITE_BACKEND_HOST || window.location.hostname || 'localhost'
-export const apiBaseUrl = `http://${backendHost}:${env.VITE_HTTP_PORT || '8080'}`
-export const wsBaseUrl  = `ws://${backendHost}:${env.VITE_WS_PORT   || '8081'}`
+// 形态 1：前后端分开部署（默认）
+//   页面 host + VITE_HTTP_PORT / VITE_WS_PORT
+// 形态 2：同源部署（Nginx 反代）
+//   VITE_API_BASE_URL=/api        -> 当前域名 /api 反代到 backend:8080
+//   VITE_WS_BASE_URL=same-origin  -> 当前域名 /ws 反代到 Netty:8081
 ```
 
 之所以不写死 `localhost`：`vite.config.ts` 把 dev server 绑到 `0.0.0.0`，终端会打印多个 Network 地址（LAN / VMware / WSL vEthernet…）。用哪个地址打开页面，页面里的 `localhost` 就指向哪个环境 —— 写死会出现「只有从 localhost 打开时 WebSocket 才连得上，换其它入口地址就发不出消息」。
 
-可选覆盖：在项目根的 `.env` 中设置 `VITE_BACKEND_HOST` / `VITE_HTTP_PORT` / `VITE_WS_PORT`。
+配置模板见 `.env.example`；本仓库的 `Dockerfile` + `nginx.conf` 已按“同源反代”写好，把本仓库 clone 为后端同级目录 `frontend`，再配合后端 `compose.yml` 的 `--profile full --profile web` 可直接一条命令起全栈。
 
-> ⚠️ **WebSocket 端口不能由 HTTP 端口派生**——聊天长连接由后端的 Netty 独立提供，端口与 HTTP 不同。
+> ⚠️ **WebSocket 端口不能由 HTTP 端口派生**——聊天长连接由后端的 Netty 独立提供，端口与 HTTP 不同；同源部署时由 Nginx 按路径 `/ws/` 转发。
 
 ### 接口约定
 
